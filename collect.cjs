@@ -1,15 +1,16 @@
 'use strict'
 const fs=require('node:fs')
+const {lanes,secondary}=require('./secondary.cjs')
 const {R,listing,parsePage,parseCross,merge,ensure}=require('./schema.cjs')
 const pause=ms=>new Promise(r=>setTimeout(r,ms))
 const fixture=process.argv[2]==='--fixtures'
 async function request(t,k,kind){
- const cross=t==='cross'
+ const cross=t==='cross'||kind==='secondary'
  if(fixture){
   if(cross)return ''
   return fs.readFileSync('../v4/'+(k?k+t+kind:t)+'.html','utf8').replaceAll('\\','')
  }
- const url=cross?'https://lolalytics.com/lol/'+k+'/build/?lane=bottom&region=kr&tier=master_plus':
+ const url=cross?'https://lolalytics.com/lol/'+k+'/build/?lane='+(lanes[t]||'bottom')+'&region=kr&tier=master_plus':
  'https://op.gg/ko/lol/champions'+(k?'/'+k+'/'+kind+'/'+t+'?':'?position='+t+'&')+'region=kr&tier=master_plus&type=ranked'
  for(let i=0;i<3;i++){
   await pause(600+3000*i)
@@ -65,10 +66,18 @@ async function run(){
  console.log('Base counts not verified',Object.values(docs).filter(x=>x[1].total===null).length)
  if(!fixture){
  let errors=0
- for(let k of Object.keys(groups.adc.pool)){
-  try{bottom[k]=parseCross(await request('cross',k),k,patch);errors=0}
-  catch(e){if(/429|403/.test(e.message)||++errors>=3)break}
- }}
+ for(let u of Object.keys(docs).sort((a,b)=>Number(b.startsWith('adc:'))-Number(a.startsWith('adc:')))){
+  const [t,k]=u.split(':'),a=docs[u][1]
+  if(t!=='adc'&&a.total!==null)continue
+  try{
+   let html=await request(t,k,'secondary')
+   if(t==='adc')bottom[k]=parseCross(html,k,patch)
+   if(a.total===null)a.alt=secondary(html,t,k,patch,groups[t].roster[k][1])
+   errors=0
+  }catch(e){console.log('Secondary unavailable',u,e.message);if(/429|403/.test(e.message)||++errors>=3)break}
+ }
+ console.log('Secondary records',Object.values(docs).filter(x=>x[1].alt).length)
+ }
  ensure(listing(await request('adc'),'adc').patch===patch)
  const pack={schema:42,region:'kr',tier:'master_plus',type:'ranked',patch,groups,docs,bottom,time:fixture?Date.parse('2026-12-21T08:52:00+09:00'):Date.now()}
  let data=merge(pack)
