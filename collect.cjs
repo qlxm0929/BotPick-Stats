@@ -25,15 +25,38 @@ async function run(){
  const patch=groups.adc.patch
  ensure(R.every(t=>groups[t].patch===patch))
  const jobs=R.flatMap(t=>Object.keys(groups[t].pool).map(k=>[t,k]))
+ const initial=Object.fromEntries(R.map(t=>[t,Object.keys(groups[t].pool).length]))
  console.log('KR master_plus ranked',patch,jobs.length)
  async function worker(){
   while(jobs.length){
    let [t,k]=jobs.shift(),both=[]
-   for(let kind of ['counters','synergies'])both.push(parsePage(await request(t,k,kind),t,k,kind,patch))
+   try{
+    for(let kind of ['counters','synergies']){
+     const html=await request(t,k,kind)
+     const row=parsePage(html,t,k,kind,patch)
+     if(kind==='synergies'){
+      // Pair the role win rate and denominator from one page, even during a source refresh.
+      const m=html.match(/승률<\/em><b[^>]+>([\d.]+)%/)
+      if(!m)throw Error('No local win rate')
+      const w=Number(m[1]),n=row.total
+      if(Math.abs(100*Math.round(w*n/100)/n-w)>.0052)throw Error('Inconsistent games and rate')
+      if(Math.abs(w-groups[t].pool[k][0])>.0052)console.log('Matched same-page rate',t,k)
+      groups[t].pool[k][0]=w
+     }
+     both.push(row)
+    }
+   }catch(e){
+    if(/429|403/.test(e.message))throw e
+    console.log('Omitting unverified candidate',t,k,e.message)
+    delete groups[t].pool[k]
+    if(Object.keys(groups[t].pool).length<initial[t]*.9)throw Error('Insufficient verified candidates '+t)
+    continue
+   }
    docs[t+':'+k]=both
   }
  }
- await Promise.all([worker(),worker()])
+ await Promise.all([worker(),worker(),worker()])
+ console.log('Verified candidates',Object.keys(docs).length)
  if(!fixture){
  let errors=0
  for(let k of Object.keys(groups.adc.pool)){
@@ -46,4 +69,4 @@ async function run(){
  console.log('vs',Object.keys(data.pairs).length,'synergy',Object.keys(data.sy).length,'bottom',Object.keys(bottom).length)
  fs.writeFileSync('stats.json',JSON.stringify(pack))
 }
-run().catch(e=>{console.error(e.message);process.exit(1)})
+run().catch(e=>{console.error(e.stack);process.exit(1)})
