@@ -1,0 +1,32 @@
+name: KR master stats
+on:
+  schedule:
+    - cron: '19 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: kr-master
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Collect and validate all five positions
+        run: node collect.cjs
+      - name: Publish one validated snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          patch=$(node -p "require('./stats.json').patch")
+          gh release create "kr-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" stats.json --target "$GITHUB_SHA" --latest --title "KR Master+ $patch" --notes "KR ranked solo/duo, OP.GG and available LoLalytics matchups."
+

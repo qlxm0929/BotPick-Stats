@@ -1,0 +1,49 @@
+'use strict'
+const fs=require('node:fs')
+const {R,listing,parsePage,parseCross,merge,ensure}=require('./schema.cjs')
+const pause=ms=>new Promise(r=>setTimeout(r,ms))
+const fixture=process.argv[2]==='--fixtures'
+async function request(t,k,kind){
+ const cross=t==='cross'
+ if(fixture){
+  if(cross)return ''
+  return fs.readFileSync('../v4/'+(k?k+t+kind:t)+'.html','utf8').replaceAll('\\','')
+ }
+ const url=cross?'https://lolalytics.com/lol/'+k+'/build/?lane=bottom&region=kr&tier=master_plus':
+ 'https://op.gg/ko/lol/champions'+(k?'/'+k+'/'+kind+'/'+t+'?':'?position='+t+'&')+'region=kr&tier=master_plus&type=ranked'
+ for(let i=0;i<3;i++){
+  await pause(600+3000*i)
+  let res=await fetch(url,{signal:AbortSignal.timeout(25000),headers:{'User-Agent':'BotPick/4.2 (KR ranked statistics)'}}).catch(()=>null)
+  if(res?.status===429||res?.status===403)throw Error('Source unavailable '+res.status)
+  if(res?.ok){let raw=await res.text();return cross?raw:raw.replaceAll('\\','')}
+ }
+ throw Error('Unavailable '+t+' '+k)
+}
+async function run(){
+ const groups={},docs={},bottom={}
+ for(const t of R)groups[t]=listing(await request(t),t)
+ const patch=groups.adc.patch
+ ensure(R.every(t=>groups[t].patch===patch))
+ const jobs=R.flatMap(t=>Object.keys(groups[t].pool).map(k=>[t,k]))
+ console.log('KR master_plus ranked',patch,jobs.length)
+ async function worker(){
+  while(jobs.length){
+   let [t,k]=jobs.shift(),both=[]
+   for(let kind of ['counters','synergies'])both.push(parsePage(await request(t,k,kind),t,k,kind,patch))
+   docs[t+':'+k]=both
+  }
+ }
+ await Promise.all([worker(),worker()])
+ if(!fixture){
+ let errors=0
+ for(let k of Object.keys(groups.adc.pool)){
+  try{bottom[k]=parseCross(await request('cross',k),k,patch);errors=0}
+  catch(e){if(/429|403/.test(e.message)||++errors>=3)break}
+ }}
+ ensure(listing(await request('adc'),'adc').patch===patch)
+ const pack={schema:42,region:'kr',tier:'master_plus',type:'ranked',patch,groups,docs,bottom,time:fixture?Date.parse('2026-12-21T08:52:00+09:00'):Date.now()}
+ let data=merge(pack)
+ console.log('vs',Object.keys(data.pairs).length,'synergy',Object.keys(data.sy).length,'bottom',Object.keys(bottom).length)
+ fs.writeFileSync('stats.json',JSON.stringify(pack))
+}
+run().catch(e=>{console.error(e.message);process.exit(1)})
