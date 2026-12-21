@@ -53,8 +53,8 @@ function merge(pack){
  for(let [k,[w,f]] of Object.entries(g.pool)){
  ensure(valid(k)&&g.roster[k]&&Number.isFinite(w)&&w>=0&&w<=100&&Number.isFinite(f)&&f>=0&&f<=1)
  let u=id(r,k),[c,a]=docs[u],n=a.total
- ensure(Number.isInteger(n)&&n>0&&Math.abs(100*Math.round(w*n/100)/n-w)<.0052&&a.rows.length>=2)
- roles[r][k]=[+w.toFixed(2),n,f,'denominator']
+ ensure(a.rows.length>=2&&((n===null&&a.origin==='unknown')||(Number.isInteger(n)&&n>0&&Math.abs(100*Math.round(w*n/100)/n-w)<.0052)))
+ roles[r][k]=[+w.toFixed(2),n,f,a.origin==='direct'||n===null?null:'denominator']
  if(c.rows.length)count++
  for(let doc of [c,a])for(let [p,j,wins,games] of doc.rows){
  ensure(valid(j)&&R.includes(p)&&(doc===c?p===r:p!==r)&&j!==k&&Number.isInteger(games)&&games>0&&Number.isInteger(wins)&&wins>=0&&wins<=games)

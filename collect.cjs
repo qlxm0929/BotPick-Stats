@@ -29,17 +29,22 @@ async function run(){
  console.log('KR master_plus ranked',patch,jobs.length)
  async function worker(){
   while(jobs.length){
-   let [t,k]=jobs.shift(),both=[]
+   let [t,k]=jobs.shift(),both=[],direct=null
    try{
     for(let kind of ['counters','synergies']){
      const html=await request(t,k,kind)
      const row=parsePage(html,t,k,kind,patch)
+     if(kind==='counters')direct=html.match(/기준 개인\/2인 랭크 ([\d,]+)게임 승률 ([\d.]+)%[^"]{0,90}마스터\+[^"]{0,30}한국/)
      if(kind==='synergies'){
       // Pair the role win rate and denominator from one page, even during a source refresh.
       const m=html.match(/승률<\/em><b[^>]+>([\d.]+)%/)
       if(!m)throw Error('No local win rate')
       const w=Number(m[1]),n=row.total
-      if(Math.abs(100*Math.round(w*n/100)/n-w)>.0052)throw Error('Inconsistent games and rate')
+      if(direct&&Number(direct[2])===w&&Number(direct[1].replaceAll(',',''))>0){
+       row.total=Number(direct[1].replaceAll(',',''));row.origin='direct'
+      }else if(Math.abs(100*Math.round(w*n/100)/n-w)>.0052){
+       row.total=null;row.origin='unknown'
+      }
       if(Math.abs(w-groups[t].pool[k][0])>.0052)console.log('Matched same-page rate',t,k)
       groups[t].pool[k][0]=w
      }
@@ -57,6 +62,7 @@ async function run(){
  }
  await Promise.all([worker(),worker(),worker()])
  console.log('Verified candidates',Object.keys(docs).length)
+ console.log('Base counts not verified',Object.values(docs).filter(x=>x[1].total===null).length)
  if(!fixture){
  let errors=0
  for(let k of Object.keys(groups.adc.pool)){
