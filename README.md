@@ -10,3 +10,5 @@ ZIP을 풀고 BotPick.exe를 실행하세요. 계정 정보를 입력할 필요�
 - Windows 게시자 인증서가 없는 비공식 팬 도구입니다. 보안 설정이나 PC방 정책에 따라 실행이 제한될 수 있습니다.
 
 This project is not endorsed by Riot Games. League of Legends and its assets belong to Riot Games.
+
+V4.8 화면 인식은 시험판입니다. 실제 롤 픽창과 PC방에서는 아직 검증되지 않았습니다. 화면 공유 및 영역 지정과 Windows 한국어 OCR이 필요합니다.
